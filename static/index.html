@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>射雞遊戲</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17231f;color:white;font-family:Arial,sans-serif;text-align:center;padding:14px}
+h1{color:#a8f0a0;margin:8px}
+input,button{padding:11px;margin:5px;border-radius:8px;border:0;font-size:16px}
+button{background:#54bd72;color:white;font-weight:bold}
+#status{color:#ffe28a;margin:10px;min-height:1.4em}
+#game{display:block;width:100%;max-width:1000px;margin:12px auto;border:3px solid #75d58a;border-radius:10px;background:#4b9b55;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+#board{max-width:1000px;margin:10px auto;text-align:left;line-height:1.8}
+.small{color:#c9e8cc;font-size:13px}
+[hidden]{display:none!important}
+#share{max-width:420px;margin:10px auto;padding:12px;background:#223a2e;border:2px solid #75d58a;border-radius:12px}
+#shareTitle{font-weight:bold;margin-bottom:6px}
+#shareUrl{width:100%;margin:4px 0;background:#0f1a16;color:#a8f0a0;font-size:14px}
+#qr{display:block;margin:8px auto;border-radius:8px;image-rendering:pixelated;max-width:100%}
+#rotateHint{display:none}
+#cropModal{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:10px}
+.cropBox{background:#223a2e;border:2px solid #75d58a;border-radius:14px;padding:14px;width:min(340px,96vw)}
+.cropTitle{font-size:14px;color:#c9e8cc;margin-bottom:8px}
+#cropCv{display:block;width:100%;max-width:300px;margin:0 auto;border-radius:8px;background:#000;touch-action:none;cursor:grab}
+#cropZoom{width:80%;margin:10px 0 2px}
+button.gray{background:#6b7c74}
+#avRow{margin:2px 0}
+#avPrev{width:56px;height:56px;border-radius:50%;vertical-align:middle;background:#223a2e;border:2px solid #75d58a;margin:4px}
+#admin{max-width:420px;margin:10px auto;padding:12px;background:#3a2a22;border:2px solid #ffb74d;border-radius:12px;text-align:left}
+#admin .t{font-weight:bold;color:#ffcc80;margin-bottom:6px}
+#admin label{display:flex;justify-content:space-between;align-items:center;margin:4px 0}
+#admin input{width:110px;margin:0}
+#admin .btns{text-align:center;margin-top:6px}
+body.fs{padding:0;overflow:hidden;background:#000}
+body.fs .nofs{display:none!important}
+body.fs #game{position:fixed;inset:0;margin:auto;width:min(100vw,calc(100vh*1000/650));width:min(100vw,calc(100dvh*1000/650));height:auto;max-width:none;border:0;border-radius:0}
+body.fs #fsBtn{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:20;opacity:.8;margin:0;padding:8px 12px}
+@media (orientation:portrait){body.fs #rotateHint{display:block;position:fixed;left:0;right:0;top:12%;z-index:15;color:#ffe28a;font-size:15px;pointer-events:none}}
+</style>
+</head>
+<body>
+<h1 class="nofs">🐔 射雞遊戲</h1>
+<div class="nofs">
+  <input id="name" maxlength="12" placeholder="玩家名稱" autocomplete="off">
+  <button id="createBtn">建立房間</button>
+</div>
+<div class="nofs" id="avRow">
+  <canvas id="avPrev" width="64" height="64"></canvas>
+  <button id="avPick">🖼️ 選擇頭像</button>
+  <button id="avClear" hidden>移除頭像</button>
+  <input id="avFile" type="file" accept="image/*" hidden>
+  <div class="small">選一張圖片後可以拖曳、縮放，自己決定要保留哪個部分（圓形），所有玩家都看得到。進入遊戲後也能隨時更換。</div>
+</div>
+<div class="nofs">
+  <input id="room" maxlength="4" placeholder="四位房間代碼" autocomplete="off" autocapitalize="characters">
+  <button id="joinBtn">加入房間</button>
+</div>
+<div id="status" class="nofs">尚未連線</div>
+<div>
+  <button id="shareToggle" class="nofs" hidden>📤 分享房間</button>
+  <button id="fsBtn">⛶ 全螢幕</button>
+</div>
+<div id="share" class="nofs" hidden>
+  <div id="shareTitle"></div>
+  <input id="shareUrl" readonly>
+  <div>
+    <button id="copyBtn">複製連結</button>
+    <button id="nativeShare" hidden>分享…</button>
+  </div>
+  <canvas id="qr" width="10" height="10"></canvas>
+  <div class="small" id="shareWarn"></div>
+</div>
+<div id="cropModal" hidden>
+  <div class="cropBox">
+    <div class="cropTitle">拖曳移動圖片，滑桿、滾輪或雙指縮放。圓圈內就是你的頭像。</div>
+    <canvas id="cropCv" width="300" height="300"></canvas>
+    <input id="cropZoom" type="range" min="1" max="4" step="0.01" value="1">
+    <div><button id="cropOk">✔ 確定</button><button id="cropCancel" class="gray">取消</button></div>
+  </div>
+</div>
+<canvas id="game" width="1000" height="650"></canvas>
+<div id="admin" class="nofs" hidden>
+  <div class="t">🛠️ 管理員設定（套用到這個房間的所有人）</div>
+  <label>血量上限 <input id="adHp" type="number" min="10" max="1000" step="10"></label>
+  <label>傷害倍率 <input id="adDmg" type="number" min="0.1" max="10" step="0.1"></label>
+  <label>射速倍率 <input id="adRate" type="number" min="0.25" max="5" step="0.25"></label>
+  <div class="btns"><button id="adApply">套用</button><button id="adReset">還原預設</button></div>
+</div>
+<div id="board" class="nofs"><b>🏆 玩家排行榜</b><div id="scores">等待玩家加入...</div></div>
+<p class="small nofs">電腦：WASD／方向鍵移動，滑鼠按住攻擊。<br>手機：左半邊拖曳移動，右半邊按住攻擊（兩指可同時操作）。<br>
+道具每 5 秒出現一個，30 秒沒人撿會消失：❤️ 回血 +40　🔫 散彈槍 12 秒　⚡ 速射槍 12 秒。重生後有 2 秒無敵護盾。<br>手機想要更大畫面：按「全螢幕」。iPhone 的 Safari 不支援真正全螢幕，可用分享選單的「加入主畫面」再從主畫面開啟。</p>
+<div id="rotateHint">📱 請把手機轉成橫向，畫面會更大</div>
+<script src="/static/qr.js"></script>
+<script>
+const W=1000,H=650,$=id=>document.getElementById(id);
+const canvas=$("game"),ctx=canvas.getContext("2d",{alpha:false});
+let socket=null,myId=null,players=[],items=[];
+let shooting=false,aim={x:700,y:325},currentCode=null;
+let movePointer=null,shootPointer=null,moveOrigin=null,moveCurrent=null;
+const keys={},disp={},parts=[],rings=[],feed=[];
+const WNAME={pistol:"手槍",shotgun:"散彈槍",rapid:"速射槍"};
+const IKIND={heal:["#e53935","❤️"],shotgun:["#fb8c00","🔫"],rapid:["#00acc1","⚡"]};
+const CLOSE={4009:"你已被管理員移出伺服器",4001:"閒置太久，已斷線",4003:"來源不被允許",4004:"房間不存在",4005:"房間已滿",4008:"操作太頻繁或連線過多"};
+const status=t=>$("status").textContent=t;
+const playerName=()=>$("name").value.trim()||"玩家";
+try{$("name").value=localStorage.getItem("pbName")||"";}catch(e){}
+
+// ---------- 網路延遲優化用的狀態 ----------
+let SPD=100;                      // 與伺服器一致：每秒移動像素（hello 會更新）
+let ivl=1000/30;                  // 兩次快照的平均間隔（毫秒），用來做插值
+let snapT=performance.now();      // 最近一次快照到達時間
+let bmap=new Map();               // 子彈 id -> {x,y,vx,vy}（vx,vy 為每個 tick 的位移）
+const pred={x:0,y:0,ok:false};    // 自己角色的本地預測位置
+const srv={x:0,y:0};              // 自己角色在伺服器的最新位置
+let boardSig="";
+let isAdmin=false,maxHP=100;
+// ---------- 頭像 ----------
+let myAvatar=null,avTimer=null;
+const avatars=new Map();           // 玩家 id -> {url,img}
+try{myAvatar=localStorage.getItem("pbAvatar")||null;}catch(e){}
+function setAvatar(pid,url){
+  if(!url){avatars.delete(pid);return;}
+  const o={url,img:null};avatars.set(pid,o);
+  const im=new Image();im.onload=()=>{o.img=im;};im.src=url;
+}
+function drawPreview(){
+  const c=$("avPrev"),g=c.getContext("2d");
+  g.clearRect(0,0,64,64);
+  g.fillStyle="#2e5a43";g.beginPath();g.arc(32,32,32,0,6.283);g.fill();
+  if(myAvatar){
+    const im=new Image();
+    im.onload=()=>{g.save();g.beginPath();g.arc(32,32,32,0,6.283);g.clip();g.drawImage(im,0,0,64,64);g.restore();};
+    im.src=myAvatar;
+  }else{g.font="30px Arial";g.textAlign="center";g.textBaseline="middle";g.fillText("🐔",32,34);}
+  $("avClear").hidden=!myAvatar;
+}
+function sendAvatar(){
+  if(!socket||socket.readyState!==WebSocket.OPEN)return;
+  socket.send(JSON.stringify({type:"avatar",img:myAvatar||""}));
+}
+function setMyAvatar(url){
+  myAvatar=url;
+  try{if(url)localStorage.setItem("pbAvatar",url);else localStorage.removeItem("pbAvatar");}catch(e){}
+  drawPreview();
+  clearTimeout(avTimer);avTimer=setTimeout(sendAvatar,250);
+}
+function readFile(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(new Error("無法讀取檔案"));r.readAsDataURL(f);});}
+function loadImg(src){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error("這不是可用的圖片"));im.src=src;});}
+// ---------- 裁切視窗：拖曳 + 縮放，選出想保留的圓形範圍 ----------
+const CROP=300,CROP_D=260;
+const crop={img:null,w:0,h:0,min:1,k:1,ox:0,oy:0,ptrs:new Map(),pinch:0};
+const cropScale=()=>crop.min*crop.k;
+function cropClamp(){          // 圓圈內一定要被圖片蓋滿
+  const s=cropScale(),c=CROP/2,r=CROP_D/2;
+  crop.ox=Math.min(c-r,Math.max(c+r-crop.w*s,crop.ox));
+  crop.oy=Math.min(c-r,Math.max(c+r-crop.h*s,crop.oy));
+}
+function cropDraw(){
+  if(!crop.img)return;
+  const g=$("cropCv").getContext("2d"),s=cropScale(),c=CROP/2;
+  g.clearRect(0,0,CROP,CROP);
+  g.drawImage(crop.img,crop.ox,crop.oy,crop.w*s,crop.h*s);
+  g.save();g.fillStyle="rgba(0,0,0,.6)";g.beginPath();
+  g.rect(0,0,CROP,CROP);g.moveTo(c+CROP_D/2,c);g.arc(c,c,CROP_D/2,0,6.2832,true);g.fill("evenodd");g.restore();
+  g.strokeStyle="#fff";g.lineWidth=2;g.beginPath();g.arc(c,c,CROP_D/2,0,6.2832);g.stroke();
+}
+function cropZoomTo(k){        // 以圓心為中心縮放
+  k=Math.max(1,Math.min(4,k));
+  const c=CROP/2,s0=cropScale(),px=(c-crop.ox)/s0,py=(c-crop.oy)/s0;
+  crop.k=k;const s1=cropScale();
+  crop.ox=c-px*s1;crop.oy=c-py*s1;
+  cropClamp();$("cropZoom").value=k;cropDraw();
+}
+function openCrop(im){
+  let src=im,w=im.naturalWidth,h=im.naturalHeight;
+  const big=Math.max(w,h);
+  if(big>1024){                // 先縮小，拖曳時才不會卡
+    const f=1024/big,c=document.createElement("canvas");
+    c.width=Math.max(1,Math.round(w*f));c.height=Math.max(1,Math.round(h*f));
+    const g=c.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(im,0,0,c.width,c.height);
+    src=c;w=c.width;h=c.height;
+  }
+  crop.img=src;crop.w=w;crop.h=h;crop.min=CROP_D/Math.min(w,h);crop.k=1;crop.ptrs.clear();crop.pinch=0;
+  const s=cropScale();
+  crop.ox=(CROP-w*s)/2;crop.oy=(CROP-h*s)/2;
+  cropClamp();
+  $("cropZoom").value=1;$("cropModal").hidden=false;cropDraw();
+}
+function closeCrop(){$("cropModal").hidden=true;crop.img=null;crop.ptrs.clear();}
+// 依目前裁切範圍輸出頭像；依序嘗試 64 / 48 / 32 像素，直到檔案夠小
+function cropResult(){
+  const s=cropScale(),c=CROP/2,r=CROP_D/2;
+  const sx=(c-r-crop.ox)/s,sy=(c-r-crop.oy)/s,ss=CROP_D/s;
+  for(const size of [64,48,32]){
+    const cv=document.createElement("canvas");cv.width=cv.height=size;
+    const g=cv.getContext("2d");
+    g.fillStyle="#fff";g.fillRect(0,0,size,size);
+    g.imageSmoothingQuality="high";
+    g.drawImage(crop.img,sx,sy,ss,ss,0,0,size,size);
+    const url=cv.toDataURL("image/png");
+    if(url.length<=30000)return url;
+  }
+  return null;
+}
+{
+  const cv=$("cropCv");
+  const pt=e=>{const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*CROP/r.width,y:(e.clientY-r.top)*CROP/r.height};};
+  cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);crop.ptrs.set(e.pointerId,pt(e));crop.pinch=0;});
+  cv.addEventListener("pointermove",e=>{
+    if(!crop.img||!crop.ptrs.has(e.pointerId))return;
+    const p=pt(e),old=crop.ptrs.get(e.pointerId);
+    crop.ptrs.set(e.pointerId,p);
+    if(crop.ptrs.size===1){crop.ox+=p.x-old.x;crop.oy+=p.y-old.y;cropClamp();cropDraw();}
+    else if(crop.ptrs.size===2){
+      const [a,b]=[...crop.ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+      if(crop.pinch&&d>0)cropZoomTo(crop.k*d/crop.pinch);
+      crop.pinch=d;
+    }
+  });
+  const up=e=>{crop.ptrs.delete(e.pointerId);crop.pinch=0;};
+  cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+  cv.addEventListener("wheel",e=>{e.preventDefault();cropZoomTo(crop.k*(e.deltaY<0?1.08:1/1.08));},{passive:false});
+}
+$("cropZoom").addEventListener("input",e=>cropZoomTo(parseFloat(e.target.value)));
+$("cropCancel").addEventListener("click",closeCrop);
+$("cropOk").addEventListener("click",()=>{
+  const url=cropResult();closeCrop();
+  if(url){setMyAvatar(url);status("頭像已更新");}else status("圖片太複雜，請換一張或縮小裁切範圍");
+});
+document.addEventListener("keydown",e=>{
+  if($("cropModal").hidden)return;
+  if(e.key==="Escape")closeCrop();else if(e.key==="Enter")$("cropOk").click();
+});
+$("avPick").addEventListener("click",()=>$("avFile").click());
+$("avClear").addEventListener("click",()=>setMyAvatar(null));
+$("avFile").addEventListener("change",async e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value="";
+  if(!f)return;
+  try{
+    if(!f.type.startsWith("image/"))throw new Error("請選擇圖片檔");
+    if(f.size>20*1024*1024)throw new Error("圖片太大（上限 20 MB）");
+    const im=await loadImg(await readFile(f));
+    if(!im.naturalWidth)throw new Error("這不是可用的圖片");
+    openCrop(im);
+  }catch(err){status("頭像無法使用："+err.message);}
+});
+drawPreview();       // 管理員旗標由伺服器決定；maxHP 隨房間設定變動
+
+// 背景（草地 + 格線）只畫一次，之後每幀直接貼上
+const bg=document.createElement("canvas");bg.width=W;bg.height=H;
+{
+  const g=bg.getContext("2d");
+  g.fillStyle="#4b9b55";g.fillRect(0,0,W,H);
+  g.strokeStyle="rgba(255,255,255,.08)";g.lineWidth=1;g.beginPath();
+  for(let x=0;x<W;x+=50){g.moveTo(x,0);g.lineTo(x,H);}
+  for(let y=0;y<H;y+=50){g.moveTo(0,y);g.lineTo(W,y);}
+  g.stroke();
+}
+
+async function createRoom(){
+  try{
+    const r=await fetch("/api/rooms",{method:"POST"}),d=await r.json();
+    if(!r.ok){status(d.detail||"建立失敗");return;}
+    $("room").value=d.code;connect(d.code);showShare(d.code);
+  }catch(e){status("建立失敗，請確認伺服器已啟動");}
+}
+async function joinRoom(){
+  const code=$("room").value.trim().toUpperCase();
+  if(code.length!==4){status("請輸入四位房間代碼");return;}
+  try{
+    const r=await fetch("/api/join",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})});
+    const d=await r.json();
+    if(!r.ok){status(d.detail||"加入失敗");return;}
+    if(!d.ok){status(d.message);return;}
+    connect(code);
+  }catch(e){status("無法連接伺服器");}
+}
+function connect(code){
+  if(socket){socket.onclose=null;socket.close();}
+  players=[];items=[];myId=null;currentCode=code;
+  bmap=new Map();pred.ok=false;boardSig="";last.dx=9;lastSend=0;
+  isAdmin=false;maxHP=100;$("admin").hidden=true;
+  for(const k in disp)delete disp[k];
+  avatars.clear();
+  $("share").hidden=true;$("shareToggle").hidden=false;
+  try{localStorage.setItem("pbName",playerName());}catch(e){}
+  if(document.activeElement)document.activeElement.blur();
+  const proto=location.protocol==="https:"?"wss://":"ws://";
+  const s=new WebSocket(proto+location.host+"/ws/"+code+"/"+encodeURIComponent(playerName()));
+  socket=s;
+  s.onopen=()=>status("已加入房間："+code+"（分享代碼給朋友）");
+  s.onmessage=e=>{
+    let d;try{d=JSON.parse(e.data);}catch(err){return;}
+    if(d.type==="hello"){
+      myId=d.id;
+      if(d.spd)SPD=d.spd;
+      if(d.rate)ivl=1000/d.rate;
+      if(d.cfg)applyCfg(d.cfg);
+      isAdmin=d.admin===true;$("admin").hidden=!isAdmin;
+      if(myAvatar)sendAvatar();
+      return;
+    }
+    if(d.type==="avatars"){for(const k in d.a)setAvatar(k,d.a[k]);return;}
+    if(d.type==="ev"){for(const ev of d.events)handleEvent(ev);return;}
+    if(d.type!=="state")return;
+    onState(d);
+  };
+  s.onclose=e=>{if(socket===s)status(CLOSE[e.code]||"連線已中斷");};
+}
+
+// 收到伺服器快照：設定其他玩家的插值目標、自己的校正目標、子彈速度
+function onState(d){
+  const now=performance.now(),gap=now-snapT;snapT=now;
+  if(gap>5&&gap<500)ivl=ivl*.8+gap*.2;
+  players=d.players;items=d.items;
+
+  const ids=new Set();
+  for(const p of players){
+    ids.add(p.id);
+    let e=disp[p.id];
+    if(!e){disp[p.id]={x:p.x,y:p.y,fx:p.x,fy:p.y,tx:p.x,ty:p.y,t0:now};}
+    else if(Math.hypot(p.x-e.tx,p.y-e.ty)>120){e.x=e.fx=e.tx=p.x;e.y=e.fy=e.ty=p.y;e.t0=now;}  // 重生/瞬移：直接到位
+    else{e.fx=e.x;e.fy=e.y;e.tx=p.x;e.ty=p.y;e.t0=now;}
+    if(p.id===myId){
+      srv.x=p.x;srv.y=p.y;
+      if(!pred.ok||Math.hypot(p.x-pred.x,p.y-pred.y)>80){pred.x=p.x;pred.y=p.y;pred.ok=true;}
+    }
+  }
+  for(const k in disp)if(!ids.has(k))delete disp[k];
+  for(const k of [...avatars.keys()])if(!ids.has(k))avatars.delete(k);
+
+  // 子彈：封包是 [id,x,y,...]，用 id 對照上一張快照求出速度，之後每幀自己往前推算
+  const arr=d.bullets,nb=new Map();
+  for(let i=0;i+2<arr.length;i+=3){
+    const id=arr[i],x=arr[i+1],y=arr[i+2],o=bmap.get(id);
+    nb.set(id,{x,y,vx:o?x-o.x:0,vy:o?y-o.y:0});
+  }
+  bmap=nb;
+  updateBoard();
+}
+function applyCfg(c){
+  maxHP=c.hp||100;
+  $("adHp").value=c.hp;$("adDmg").value=c.dmg;$("adRate").value=c.rate;
+}
+function adminSend(obj){
+  if(!isAdmin||!socket||socket.readyState!==WebSocket.OPEN)return false;
+  socket.send(JSON.stringify(Object.assign({type:"admin"},obj)));return true;
+}
+function handleEvent(ev){
+  if(ev.t==="cfg"){
+    applyCfg(ev);
+    feed.push({text:"管理員 "+ev.by+" 調整設定：血量 "+ev.hp+"、傷害 ×"+ev.dmg+"、射速 ×"+ev.rate,until:performance.now()+6000});
+    if(feed.length>5)feed.shift();
+  }else if(ev.t==="kill"){
+    burst(ev.x,ev.y,ev.c,28,1);
+    rings.push({x:ev.x,y:ev.y,c:ev.c,life:1});
+    feed.push({text:ev.killer+" 擊倒了 "+ev.victim,until:performance.now()+5000});
+    if(feed.length>5)feed.shift();
+  }else if(ev.t==="pick")burst(ev.x,ev.y,"#ffffff",10,.6);
+}
+function burst(x,y,c,n,s){
+  for(let i=0;i<n&&parts.length<400;i++){
+    const a=Math.random()*6.283,v=(1+Math.random()*4)*s;
+    parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c});
+  }
+}
+// 排行榜只有在內容真的改變時才重建 DOM（原本每秒重建 20 次，手機上很吃效能）
+function updateBoard(){
+  const sorted=[...players].sort((a,b)=>b.score-a.score);
+  const sig=sorted.map(p=>p.id+"|"+p.name+"|"+p.score).join(",")+"#"+myId;
+  if(sig===boardSig)return;
+  boardSig=sig;
+  const box=$("scores");box.textContent="";
+  if(!sorted.length){box.textContent="等待玩家加入...";return;}
+  sorted.forEach((p,i)=>{
+    const row=document.createElement("div");
+    row.textContent=(i+1)+". "+p.name+" — "+p.score+" 分"+(p.id===myId?"（你）":"");
+    box.appendChild(row);
+  });
+}
+function point(e){
+  const r=canvas.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};
+}
+canvas.addEventListener("contextmenu",e=>e.preventDefault());
+canvas.addEventListener("pointerdown",e=>{
+  const p=point(e);canvas.setPointerCapture(e.pointerId);
+  if(e.pointerType==="mouse"){aim=p;shooting=true;shootPointer=e.pointerId;}
+  else if(p.x<W/2&&movePointer===null){movePointer=e.pointerId;moveOrigin=p;moveCurrent=p;}
+  else if(shootPointer===null){shootPointer=e.pointerId;aim=p;shooting=true;}
+  pump();
+});
+canvas.addEventListener("pointermove",e=>{
+  const p=point(e);
+  if(e.pointerType==="mouse")aim=p;
+  else if(e.pointerId===movePointer)moveCurrent=p;
+  else if(e.pointerId===shootPointer)aim=p;
+});
+function endPointer(e){
+  if(e.pointerId===movePointer){movePointer=null;moveOrigin=null;moveCurrent=null;}
+  if(e.pointerId===shootPointer){shootPointer=null;shooting=false;}
+  pump();
+}
+canvas.addEventListener("pointerup",endPointer);
+canvas.addEventListener("pointercancel",endPointer);
+const typing=()=>["INPUT","TEXTAREA"].includes((document.activeElement||{}).tagName);
+document.addEventListener("keydown",e=>{
+  if(typing())return;
+  const k=e.key.toLowerCase();keys[k]=true;
+  if(k.startsWith("arrow")||k===" ")e.preventDefault();
+  pump();
+});
+document.addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false;pump();});
+window.addEventListener("blur",()=>{for(const k in keys)keys[k]=false;});
+$("room").addEventListener("keydown",e=>{if(e.key==="Enter")joinRoom();});
+
+function inputVec(){
+  let dx=0,dy=0;
+  if(keys.w||keys.arrowup)dy--;
+  if(keys.s||keys.arrowdown)dy++;
+  if(keys.a||keys.arrowleft)dx--;
+  if(keys.d||keys.arrowright)dx++;
+  if(moveOrigin&&moveCurrent){
+    dx=Math.max(-1,Math.min(1,(moveCurrent.x-moveOrigin.x)/35));
+    dy=Math.max(-1,Math.min(1,(moveCurrent.y-moveOrigin.y)/35));
+  }
+  const n=Math.hypot(dx,dy);if(n>1){dx/=n;dy/=n;}
+  return [dx,dy];
+}
+// 輸入只在「有變化」時送出（按鍵、搖桿、射擊、瞄準），最短間隔 40ms；沒變化每秒送一次當心跳
+let last={dx:9,dy:9,shoot:null,ax:-1,ay:-1},lastSend=0;
+function pump(){
+  if(!socket||socket.readyState!==WebSocket.OPEN)return;
+  const [x,y]=inputVec();
+  const dx=Math.round(x*100)/100,dy=Math.round(y*100)/100;
+  const ax=Math.round(aim.x),ay=Math.round(aim.y);
+  const now=performance.now();
+  const changed=dx!==last.dx||dy!==last.dy||shooting!==last.shoot||(shooting&&(ax!==last.ax||ay!==last.ay));
+  if(!((changed&&now-lastSend>=40)||now-lastSend>=1000))return;
+  socket.send(JSON.stringify({type:"input",dx,dy,shoot:shooting,aimX:ax,aimY:ay}));
+  last={dx,dy,shoot:shooting,ax,ay};lastSend=now;
+}
+setInterval(pump,16);
+
+let lastT=performance.now();
+function draw(now){
+  const dt=Math.min(.1,(now-lastT)/1000);lastT=now;
+  ctx.drawImage(bg,0,0);
+
+  // 自己：本地立即移動（預測），再平滑拉向伺服器位置，所以按鍵幾乎沒有延遲
+  if(pred.ok){
+    const [dx,dy]=inputVec();
+    pred.x=Math.max(20,Math.min(W-20,pred.x+dx*SPD*dt));
+    pred.y=Math.max(20,Math.min(H-20,pred.y+dy*SPD*dt));
+    const k=1-Math.exp(-8*dt);
+    pred.x+=(srv.x-pred.x)*k;pred.y+=(srv.y-pred.y)*k;
+  }
+
+  ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="18px Arial";
+  for(const it of items){
+    if(it.s<=5&&Math.floor(now/250)%2)continue;
+    const [c,ic]=IKIND[it.k]||["#888","?"],y=it.y+Math.sin(now/300)*3;
+    ctx.fillStyle=c;ctx.beginPath();ctx.arc(it.x,y,17,0,6.283);ctx.fill();
+    ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle="#fff";ctx.fillText(ic,it.x,y+1);
+  }
+
+  // 子彈：依速度往前推算，畫面就不會一格一格跳
+  const a=Math.min(1,(now-snapT)/ivl);
+  ctx.fillStyle="#fff176";
+  for(const b of bmap.values()){
+    ctx.beginPath();ctx.arc(b.x+b.vx*a,b.y+b.vy*a,6,0,6.283);ctx.fill();
+  }
+
+  for(const p of players){
+    const d=disp[p.id];if(!d)continue;
+    const t=Math.min(1,(now-d.t0)/ivl);
+    d.x=d.fx+(d.tx-d.fx)*t;d.y=d.fy+(d.ty-d.fy)*t;
+    const px=p.id===myId&&pred.ok?pred.x:d.x,py=p.id===myId&&pred.ok?pred.y:d.y;
+    // 陰影 + 本體 + 白邊 + 黑色外框：任何顏色放在草地上都清楚
+    ctx.fillStyle="rgba(0,0,0,.28)";ctx.beginPath();ctx.arc(px+2,py+4,19,0,6.283);ctx.fill();
+    ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(px,py,18,0,6.283);ctx.fill();
+    const av=avatars.get(p.id);
+    if(av&&av.img){
+      ctx.save();ctx.beginPath();ctx.arc(px,py,15,0,6.283);ctx.clip();
+      ctx.drawImage(av.img,px-15,py-15,30,30);ctx.restore();
+    }
+    ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,18,0,6.283);ctx.stroke();
+    ctx.strokeStyle="rgba(0,0,0,.8)";ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,20,0,6.283);ctx.stroke();
+    if(p.id===myId){ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.beginPath();ctx.arc(px,py,25,0,6.283);ctx.stroke();}
+    if(p.inv){
+      ctx.strokeStyle="rgba(128,222,234,"+(.5+.4*Math.sin(now/90))+")";ctx.lineWidth=4;
+      ctx.beginPath();ctx.arc(px,py,27,0,6.283);ctx.stroke();
+    }
+    ctx.font="16px Arial";ctx.lineJoin="round";ctx.strokeStyle="rgba(0,0,0,.75)";ctx.lineWidth=3;ctx.strokeText(p.name,px,py-32);
+    ctx.fillStyle="#fff";ctx.fillText(p.name,px,py-32);
+    ctx.fillStyle="#333";ctx.fillRect(px-20,py+23,40,6);
+    ctx.fillStyle=p.hp>maxHP*.4?"#58ed67":"#ef5350";ctx.fillRect(px-20,py+23,40*Math.min(1,Math.max(0,p.hp)/maxHP),6);
+    if(p.weapon!=="pistol"){ctx.font="12px Arial";ctx.fillStyle="#ffe28a";ctx.fillText(WNAME[p.weapon],px,py+39);}
+  }
+
+  for(let i=rings.length-1;i>=0;i--){
+    const r=rings[i];r.life-=dt*2;
+    if(r.life<=0){rings.splice(i,1);continue;}
+    ctx.strokeStyle=r.c;ctx.globalAlpha=r.life;ctx.lineWidth=4;
+    ctx.beginPath();ctx.arc(r.x,r.y,20+(1-r.life)*70,0,6.283);ctx.stroke();ctx.globalAlpha=1;
+  }
+  for(let i=parts.length-1;i>=0;i--){
+    const q=parts[i];q.life-=dt*1.6;
+    if(q.life<=0){parts.splice(i,1);continue;}
+    q.x+=q.vx*dt*60;q.y+=q.vy*dt*60;q.vx*=.96;q.vy*=.96;
+    ctx.globalAlpha=q.life;ctx.fillStyle=q.c;ctx.fillRect(q.x-3,q.y-3,6,6);ctx.globalAlpha=1;
+  }
+
+  if(moveOrigin&&moveCurrent){
+    ctx.strokeStyle="white";ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(moveOrigin.x,moveOrigin.y,24,0,6.283);ctx.stroke();
+    ctx.beginPath();ctx.arc(moveCurrent.x,moveCurrent.y,10,0,6.283);ctx.stroke();
+  }
+
+  while(feed.length&&feed[0].until<now)feed.shift();
+  ctx.textAlign="left";ctx.textBaseline="alphabetic";ctx.font="15px Arial";
+  feed.forEach((f,i)=>{
+    ctx.fillStyle="rgba(0,0,0,.45)";ctx.fillRect(8,8+i*24,ctx.measureText(f.text).width+14,21);
+    ctx.fillStyle="#fff";ctx.fillText(f.text,15,24+i*24);
+  });
+  const me=players.find(p=>p.id===myId);
+  if(me){ctx.fillStyle="rgba(0,0,0,.45)";ctx.fillRect(8,H-34,200,26);
+    ctx.fillStyle="#fff";ctx.fillText("武器："+WNAME[me.weapon]+"　HP "+Math.max(0,me.hp)+"/"+maxHP,15,H-15);}
+  requestAnimationFrame(draw);
+}
+
+// ---------- 分享連結 + QR code ----------
+function shareLink(code){return location.origin+"/?room="+code;}
+function showShare(code){
+  currentCode=code;
+  const url=shareLink(code);
+  $("shareTitle").textContent="房間代碼："+code+"　把連結或 QR code 傳給朋友";
+  $("shareUrl").value=url;
+  try{drawQR($("qr"),url,220);}catch(e){}
+  const h=location.hostname;
+  let warn="";
+  if(["localhost","127.0.0.1","[::1]"].includes(h))warn="⚠️ 你現在是用 localhost 開啟，朋友無法使用這個連結。請改用 start_online.bat 顯示的公開網址開啟遊戲，再建立房間。";
+  else if(/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h))warn="⚠️ 這是區域網路位址，只有同一個 Wi-Fi 的人能用。外地朋友請改用 start_online.bat 的公開網址。";
+  $("shareWarn").textContent=warn;
+  $("share").hidden=false;$("shareToggle").hidden=false;
+}
+function flash(btn,t){const o=btn.textContent;btn.textContent=t;setTimeout(()=>btn.textContent=o,1500);}
+$("copyBtn").addEventListener("click",async()=>{
+  const u=$("shareUrl").value;
+  try{await navigator.clipboard.writeText(u);flash($("copyBtn"),"已複製 ✓");}
+  catch(e){
+    $("shareUrl").select();
+    try{document.execCommand("copy");flash($("copyBtn"),"已複製 ✓");}catch(e2){flash($("copyBtn"),"請長按連結複製");}
+  }
+});
+if(navigator.share){
+  $("nativeShare").hidden=false;
+  $("nativeShare").addEventListener("click",()=>{
+    navigator.share({title:"射雞遊戲",text:"來玩射雞遊戲！房間代碼 "+currentCode,url:$("shareUrl").value}).catch(()=>{});
+  });
+}
+$("shareToggle").addEventListener("click",()=>{
+  if(!$("share").hidden)$("share").hidden=true;else if(currentCode)showShare(currentCode);
+});
+{
+  const q=(new URLSearchParams(location.search).get("room")||"").replace(/[^A-Za-z0-9]/g,"").toUpperCase().slice(0,4);
+  if(q){$("room").value=q;status("已帶入房間代碼 "+q+"，輸入名稱後按「加入房間」");}
+}
+
+// ---------- 全螢幕 ----------
+function setFS(on){
+  const b=document.body,el=document.documentElement;
+  b.classList.toggle("fs",on);
+  $("fsBtn").textContent=on?"✕ 離開全螢幕":"⛶ 全螢幕";
+  if(on){
+    const rf=el.requestFullscreen||el.webkitRequestFullscreen;
+    if(rf){try{const r=rf.call(el);if(r&&r.catch)r.catch(()=>{});}catch(e){}}
+    try{screen.orientation.lock("landscape").catch(()=>{});}catch(e){}
+    window.scrollTo(0,0);
+  }else{
+    const ef=document.exitFullscreen||document.webkitExitFullscreen;
+    if((document.fullscreenElement||document.webkitFullscreenElement)&&ef){try{ef.call(document);}catch(e){}}
+    try{screen.orientation.unlock();}catch(e){}
+  }
+}
+const fsSync=()=>{if(!(document.fullscreenElement||document.webkitFullscreenElement)&&document.body.classList.contains("fs")&&fsReal){fsReal=false;setFS(false);}};
+let fsReal=false;
+document.addEventListener("fullscreenchange",()=>{if(document.fullscreenElement)fsReal=true;else fsSync();});
+document.addEventListener("webkitfullscreenchange",()=>{if(document.webkitFullscreenElement)fsReal=true;else fsSync();});
+$("fsBtn").addEventListener("click",()=>setFS(!document.body.classList.contains("fs")));
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("fs")&&!fsReal)setFS(false);});
+$("adApply").addEventListener("click",()=>{
+  const hp=parseFloat($("adHp").value),dmg=parseFloat($("adDmg").value),rate=parseFloat($("adRate").value);
+  if(![hp,dmg,rate].every(Number.isFinite)){status("請輸入有效的數字");return;}
+  if(adminSend({hp,dmg,rate}))flash($("adApply"),"已送出 ✓");
+});
+$("adReset").addEventListener("click",()=>{if(adminSend({reset:true}))flash($("adReset"),"已還原 ✓");});
+$("createBtn").addEventListener("click",createRoom);
+$("joinBtn").addEventListener("click",joinRoom);
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
